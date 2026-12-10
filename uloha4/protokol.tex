@@ -1,0 +1,109 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{fontspec}
+\usepackage[czech]{babel}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{amsmath,booktabs,graphicx,float}
+\graphicspath{{output/pdf/}}
+\setlength{\parindent}{0pt}\setlength{\parskip}{0.5em}
+\newcommand{\obr}[2]{\begin{figure}[H]\centering\includegraphics[width=\linewidth,height=0.75\textheight,keepaspectratio]{#1}\caption{#2}\end{figure}}
+\title{Úloha 4 -- Digitální filtrace\\\large F7PMIAS1 Analýza signálů I, ZS 2026/2027}
+\author{Kryštof Marval}\date{}
+\begin{document}
+\maketitle
+
+\section{Vstupní signál}
+$s[n]=\sum_k \sin(2\pi f_k n/f_s)$, $f_k\in\{13, 45, 93, 171\}$\,Hz, délka 20\,s; $x_1=s+0{,}2v$, $x_2=s+0{,}8v$, kde $v$ je jedna realizace bílého Gaussova šumu (ekvivalent \texttt{randn}, seed 2026).
+
+\textbf{$f_s=1000$\,Hz:} Nyquistova frekvence 500\,Hz je téměř trojnásobek nejvyšší složky 171\,Hz a i ta má cca 6 vzorků na periodu, takže je v grafu dobře vidět.
+
+\textbf{Spektrum:} jednostranné, normalizované $2|X|/N$, délka FFT $N=20\,000$, rozlišení $\Delta f=0{,}05$\,Hz. Spektra výstupů jsou počítána od $t\ge1$\,s, po odeznění přechodového děje ($N=19\,000$).
+\obr{vstupni_signaly}{Čistý a zašuměné signály: celý záznam, detail a amplitudové spektrum.}
+
+\section{Návrh filtrů}
+\begin{table}[H]\centering\small
+\begin{tabular}{@{}clllr@{}}\toprule
+\# & Filtr & Specifikace & Návrh & Řád (koef.)\\\midrule
+1 & FIR dolní propust & mez 15\,Hz & Hamming (A) & 100 (101)\\
+2 & IIR dolní propust & 15/30\,Hz & eliptický & 5 (11)\\
+3 & FIR horní propust & mez 94\,Hz & Hann (B) & 50 (51)\\
+4 & IIR horní propust & 94/110\,Hz & eliptický & 8 (17)\\
+5 & FIR pásmová propust & meze 20, 80\,Hz & Hamming & 300 (301)\\
+6 & IIR pásmová propust & 13/20--80/93\,Hz & eliptický & 14 (29)\\
+7 & FIR pásmová zádrž & meze 40, 50\,Hz & Hamming & 600 (601)\\
+8 & IIR pásmová zádrž & 30/40--50/60\,Hz & eliptický & 10 (21)\\\bottomrule
+\end{tabular}
+\caption{FIR: metoda oken (\texttt{firwin} = \texttt{fir1}), mez = pokles $-6$\,dB, lineární fáze, konstantní zpoždění řád$/2$ (25--300\,ms). IIR: hranice propustného/nepropustného pásma, nelineární fáze.}
+\end{table}
+
+\textbf{IIR:} eliptická aproximace, protože dává nejnižší řád (kap.~\ref{sec:rodiny}). Nejnižší řád určuje \texttt{ellipord}; ověřeno, že všechny čtyři filtry mají pokles 0,60\,dB a útlum 65,0\,dB.
+
+\textbf{FIR:} šířka přechodu roste s šířkou hlavního laloku okna a klesá s řádem, potlačení v nepropustném pásmu určují postranní laloky okna. Hamming a Hann mají stejně široký hlavní lalok, Hamming potlačí blízko meze cca 53\,dB, Hann má rychleji klesající laloky. Blackman by potlačil víc, ale má o polovinu širší hlavní lalok, takže by pro stejný přechod potřeboval vyšší řád.
+U pásmové propusti a zádrže jsem zvolil \emph{Hamming}: jeho cca 53\,dB stačí na potlačení rušivých složek pod úroveň šumu a při daném přechodu vychází nejnižší řád. Řád určuje nejbližší složka k mezi. U propusti je 13\,Hz jen 7\,Hz pod mezí 20\,Hz, takže přechod musí být užší, což dává řád 300 (13\,Hz potlačeno o 55\,dB). Zádrž je široká jen 10\,Hz a 45\,Hz leží 5\,Hz od mezí, takže vychází řád 600 (45\,Hz potlačeno o 55\,dB), za cenu zpoždění 300\,ms.
+
+\section{Filtrace a vyhodnocení}
+Filtrace je jednosměrná (\texttt{lfilter}/\texttt{sosfilt} = \texttt{filter}). Předpověď před filtrací podle polohy složek vůči mezím (P = projde, T = částečně, S = potlačeno pod $-20$\,dB):
+\begin{table}[H]\centering\small
+\begin{tabular}{@{}lrrrrl@{}}\toprule
+Filtr & 13\,Hz & 45\,Hz & 93\,Hz & 171\,Hz & Předpověď\\\midrule
+1 FIR LP & $-4{,}2$ & $-53{,}6$ & $-55{,}9$ & $-62{,}6$ & T S S S -- splněna\\
+2 IIR LP & $-0{,}5$ & $-83{,}0$ & $-65{,}1$ & $-68{,}7$ & P S S S -- splněna\\
+3 FIR HP & $-64{,}8$ & $-55{,}3$ & $-6{,}5$ & $0{,}0$ & S S T P -- splněna\\
+4 IIR HP & $-67{,}9$ & $-65{,}4$ & $-65{,}1$ & $-0{,}3$ & S S S P -- splněna\\
+5 FIR BP & $-55{,}3$ & $0{,}0$ & $-60{,}4$ & $-80{,}3$ & S P S S -- splněna\\
+6 IIR BP & $-65{,}1$ & $-0{,}3$ & $-68{,}8$ & $-70{,}0$ & S P S S -- splněna\\
+7 FIR BS & $0{,}0$ & $-54{,}6$ & $0{,}0$ & $0{,}0$ & P S P P -- splněna\\
+8 IIR BS & $-0{,}4$ & $-79{,}9$ & $-0{,}6$ & $-0{,}3$ & P S P P -- splněna\\\bottomrule
+\end{tabular}
+\caption{Zesílení na frekvencích složek [dB].}
+\end{table}
+
+\textbf{13\,Hz u FIR LP 15\,Hz} je oslabena o 4,2\,dB a \textbf{93\,Hz u FIR HP 94\,Hz} projde s útlumem jen 6,5\,dB. Mez $-6$\,dB leží uprostřed přechodového pásma (při řádu 100 široké kolem 30\,Hz) a obě složky jsou v něm. Filtr konečného řádu přechází z propustného pásma do nepropustného spojitě, mez tedy není ostrá hranice. U IIR jsou zadány hranice pásem, proto tam 13\,Hz projde a 93\,Hz je potlačeno.
+
+\textbf{Přechodový děj a ustálený výstup:} na začátku výstup narůstá, dokud se nenaplní paměť filtru. U FIR to trvá řád$/f_s$ (až 0,6\,s u zádrže), IIR se ustálí během desítek ms. Pak je výstup ustálený a jen zpožděný. Ve výstupu z $x_2$ je víc šumu, protože filtr propouští i šum ve svém propustném pásmu.
+
+\obr{filtr1}{Filtr 1.} \obr{filtr2}{Filtr 2.} \obr{filtr3}{Filtr 3.} \obr{filtr4}{Filtr 4.}
+\obr{filtr5}{Filtr 5.} \obr{filtr6}{Filtr 6.} \obr{filtr7}{Filtr 7.} \obr{filtr8}{Filtr 8.}
+
+\section{Povinná porovnání}
+\subsection{Výměna oken}
+\begin{table}[H]\centering\small
+\begin{tabular}{@{}lrrrr@{}}\toprule
+Návrh & 13\,Hz & 45\,Hz & 93\,Hz & 171\,Hz\\\midrule
+LP, řád 100, Hamming / Hann & $-4{,}2$ / $-4{,}3$ & $-53{,}6$ / $-53{,}4$ & $-55{,}9$ / $-79{,}1$ & $-62{,}6$ / $-105{,}2$\\
+HP, řád 50, Hann / Hamming & $-64{,}8$ / $-59{,}6$ & $-55{,}3$ / $-52{,}6$ & $-6{,}5$ / $-6{,}5$ & $0{,}0$ / $0{,}0$\\\bottomrule
+\end{tabular}
+\caption{Zesílení [dB], původní / prohozené okno.}
+\end{table}
+Přechodové pásmo se téměř nezměnilo, jeho šířku určuje hlavně řád. Okno mění potlačení daleko od meze: Hann má rychleji klesající postranní laloky (171\,Hz u LP o 42\,dB hlouběji), Hamming nižší první lalok. Výsledný signál se téměř nezmění, protože rušivé složky jsou v obou případech pod $-50$\,dB.
+\obr{porovnani_oken}{Výměna oken: amplitudové charakteristiky a výstup z $x_2$.}
+
+\subsection{FIR $\times$ IIR}
+\begin{table}[H]\centering\small
+\begin{tabular}{@{}lllll@{}}\toprule
+ & FIR BP & IIR BP & FIR BS & IIR BS\\\midrule
+řád & 300 & 14 & 600 & 10\\
+zpoždění na složkách & 150\,ms & 0,5--22\,ms & 300\,ms & 0,7--13\,ms\\
+potlačení & $\ge 55$\,dB & $\ge 65$\,dB & 54,6\,dB & 79,9\,dB\\
+fáze & lineární & nelineární & lineární & nelineární\\\bottomrule
+\end{tabular}
+\end{table}
+IIR splní stejné nebo lepší potlačení s 20--60krát nižším řádem a menším zpožděním. Zpoždění ale závisí na frekvenci (u hran pásma až stovky ms), takže zkresluje tvar signálu. FIR bych použil offline, kde záleží na tvaru signálu, IIR v reálném čase, kde je důležité malé zpoždění a výpočetní náročnost.
+\obr{porovnani_fir_iir}{FIR $\times$ IIR: pásmová propust (nahoře) a zádrž (dole).}
+
+\subsection{Rodiny IIR}\label{sec:rodiny}
+Dolní propust 15/30\,Hz, zvlnění 0,6\,dB, útlum 65\,dB: Butterworth řád 13, Čebyšev I řád 7, Čebyšev II řád 7, eliptický řád 5. Čím víc zvlnění aproximace připouští, tím nižší řád stačí. Fáze je nejvíc nelineární u Čebyševa I (zvlnění v propustném pásmu, zpoždění na 15\,Hz 233\,ms), nejméně u Čebyševa II (74\,ms).
+\obr{porovnani_rodin_iir}{Rodiny IIR: amplitudová a fázová charakteristika.}
+
+\subsection{\texttt{filter} $\times$ \texttt{filtfilt}}
+\texttt{filtfilt} filtruje dopředu a pak pozpátku. Fáze se vyruší (u IIR LP na 13\,Hz z $147^\circ$ na $0^\circ$), ale amplitudová charakteristika se umocní na $|H|^2$: útlum i zvlnění se v dB zdvojnásobí (13\,Hz: $-0{,}53\to-1{,}06$\,dB). Není to tedy původní filtr bez zpoždění. Je navíc nekauzální, a tedy použitelný jen offline.
+\obr{filter_vs_filtfilt}{Jednosměrná a obousměrná filtrace IIR dolní propustí.}
+
+\section{Závěr}
+\begin{itemize}
+\item Mez FIR ($-6$\,dB) není hranice pásma: 13\,Hz a 93\,Hz prošly jen částečně ($-4{,}2$, $-6{,}5$\,dB), u IIR s hranicemi pásem 13\,Hz prošla a 93\,Hz bylo potlačeno.
+\item FIR potřebovaly řád 50--600 a zpoždění až 300\,ms, ale mají lineární fázi. IIR splnily požadavky s řádem 5--14 za cenu nelineární fáze.
+\item Šířku přechodu určuje řád, okno ovlivňuje hlavně potlačení daleko od meze.
+\item Víc připuštěného zvlnění znamená nižší řád IIR (13 $\to$ 5).
+\item \texttt{filtfilt} odstraní zpoždění, ale zdvojnásobí útlum i zvlnění v dB.
+\end{itemize}
+\end{document}
