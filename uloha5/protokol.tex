@@ -1,0 +1,64 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{fontspec}
+\usepackage[czech]{babel}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{amsmath,graphicx,float}
+\graphicspath{{output/pdf/}}
+\setlength{\parindent}{0pt}\setlength{\parskip}{0.5em}
+\newcommand{\obr}[2]{\begin{figure}[H]\centering\includegraphics[width=\linewidth,height=0.8\textheight,keepaspectratio]{#1}\caption{#2}\end{figure}}
+\title{Úloha 5 -- Vlnková transformace\\\large F7PMIAS1 Analýza signálů I, ZS 2026/2027}
+\author{Kryštof Marval}\date{}
+\begin{document}
+\maketitle
+
+\section{CWT spánkového EEG (body 1--4)}
+\textbf{Signál:} celonoční spánkový záznam (\texttt{spanek.mat}, kanál C3, $f_s=256$\,Hz). Vybral jsem 2\,min (282.--284. min). Je to čistý úsek hlubokého spánku bez pohybových artefaktů (amplituda do $\pm50\,\mu$V), střední hodnota je odečtena.
+
+\textbf{Předpoklad:} v hlubokém spánku převažují pomalé delta vlny (0,5--4\,Hz) s vysokou amplitudou. Objevují se v nepravidelných shlucích, takže výkon by se měl soustředit do nízkých frekvencí a měnit se v čase. Nad 8\,Hz čekám jen slabou aktivitu.
+
+\textbf{CWT:} \texttt{pywt.cwt}, 120 frekvencí 0,5--30\,Hz v logaritmickém rozestupu (škály odpovídají centrální frekvenci vlnky, \texttt{frequency2scale}). Scalogram je $|W(a,b)|^2$ v dB a barevná škála je omezená kvantily 1\,\% a 99,5\,\%.
+
+\textbf{Tři vlnky (obr.~\ref{fig:vlnky}):}
+\begin{itemize}
+\item \texttt{mexh} (mexický klobouk) a \texttt{gaus4} jsou \emph{reálné} vlnky. Koeficient osciluje s fází signálu, takže scalogram je rozpadlý do svislých pruhů s periodou dané frekvence. Výkon je vidět v delta pásmu, ale okamžitou energii z něj vyčíst nejde. \texttt{mexh} má navíc jen asi jednu periodu, a tedy velmi špatné frekvenční rozlišení.
+\item \texttt{cmor1.5-1.0} (komplexní Morletova vlnka) je \emph{komplexní}. $|W|$ je obálka bez fázových pruhů a gaussovské okno s několika periodami dává rozumný kompromis mezi časovým a frekvenčním rozlišením.
+\end{itemize}
+Předpokladu nejlépe odpovídá \textbf{Morletova vlnka}: ukazuje jednotlivé shluky delta vln (např. kolem 15, 25, 45, 57 a 95\,s) s maximem pod 2\,Hz a slabé pásmo nad 8\,Hz.
+
+\obr{eeg_scalogramy}{Scalogramy pro tři vlnky (frekvenční osa logaritmická).\label{fig:vlnky}}
+
+\textbf{Porovnání se STFT (obr.~\ref{fig:stft}):} spektrogram používá Hannovo okno 2\,s (rozlišení 0,5\,Hz) s krokem 62,5\,ms. STFT má stejné rozlišení na všech frekvencích. Na nízkých frekvencích jsou proto v logaritmické ose vidět jen hrubé pruhy (0,5; 1; 1,5\,Hz\dots) a 2\,s okno je kratší než jedna perioda vlny 0,5\,Hz. Na vysokých frekvencích naopak 2\,s okno zbytečně rozmazává čas. CWT má proměnné rozlišení: na nízkých frekvencích je jemné ve frekvenci, na vysokých v čase. To EEG s pomalými delta vlnami a krátkými rychlými jevy vyhovuje lépe. Obě metody ukazují stejné rozložení výkonu: delta shluky ve stejných časech a slabou aktivitu nad 8\,Hz.
+
+\obr{eeg_porovnani}{Vybraný 2min úsek EEG, scalogram (Morlet) a spektrogram STFT.\label{fig:stft}}
+
+\section{DWT signálu EKG (body 5--8)}
+\textbf{Signál:} \texttt{MIT\_BIH\_ECG.mat}, $f_s=250$\,Hz, 28\,001 vzorků (112\,s). Na obr.~\ref{fig:ekg} je vidět výrazné kolísání izolinie (dech) a slabý vysokofrekvenční šum.
+\obr{ekg_signal}{Signál EKG v časové oblasti.\label{fig:ekg}}
+
+\textbf{Mallatův algoritmus:} \texttt{pywt.wavedec} (kaskáda dolní a horní propusti s decimací 2). Každá úroveň půlí pásmo: detail $D_j$ pokrývá $f_s/2^{j+1}$ až $f_s/2^j$, aproximace $A_j$ pásmo 0 až $f_s/2^{j+1}$. Počet úrovní je zvolen tak, aby se do nich vešla obě rušení:
+\begin{itemize}
+\item \textbf{síťové rušení} 50/60\,Hz leží v $D_2$ (31,25--62,5\,Hz), vysokofrekvenční šum v $D_1$ (62,5--125\,Hz),
+\item \textbf{dechový artefakt} (0,2--0,4\,Hz) leží až v $A_8$ (0--0,49\,Hz), proto je potřeba \textbf{8 úrovní}.
+\end{itemize}
+Každou $A_j$ a $D_j$ jsem do časové oblasti převedl inverzní DWT (\texttt{waverec}) s vynulovanými ostatními koeficienty. Platí tedy $x = A_8 + \sum_j D_j$ a $A_j = A_{j+1} + D_{j+1}$.
+
+\textbf{Tři vlnky:} \texttt{db4} (Daubechies), \texttt{sym6} (symlet) a \texttt{coif3} (coiflet). Všechny mají tvar podobný komplexu QRS. Rozklady vycházejí velmi podobně, protože pásma jednotlivých úrovní určuje $f_s$, ne vlnka. Vlnka mění jen tvar a přesnost oddělení pásem.
+\begin{itemize}
+\item V $D_1$ je trvalý šum mezi stahy (síť a myopotenciály), v $D_2$ hlavně hrany QRS a slabší šum.
+\item $D_3$--$D_5$ obsahují QRS, $D_6$--$D_7$ vlny P a T.
+\item $A_8$ je pomalá vlna v rozsahu asi $-170$ až $+80$ (směrodatná odchylka 44) bez srdečních cyklů: drift izolinie způsobený dechem.
+\end{itemize}
+Ve spektru nebyla výrazná úzká špička na 50 ani 60\,Hz, rušení ze sítě je tedy slabé a v $D_1$, $D_2$ ho nelze oddělit od ostatního vysokofrekvenčního šumu.
+
+\obr{ekg_aproximace}{Aproximace $A_1$--$A_8$ pro tři vlnky.}
+\obr{ekg_detaily}{Detaily $D_1$--$D_8$ pro tři vlnky.}
+
+\textbf{Odstranění rušení (db4):} koeficienty $A_8$ (dech), $D_1$ a $D_2$ (síť, šum) jsem vynuloval a signál sestavil inverzní DWT. Na obr.~\ref{fig:filtrace} je izolinie srovnaná kolem nuly a signál je hladší. Tvar komplexů QRS, vln P a T zůstal zachován, jen dominantní špičky QRS jsou nižší (medián asi o 10\,\%), protože část energie QRS leží v $D_2$.
+\obr{ekg_filtrace}{Původní signál a signál po odstranění $A_8$, $D_1$ a $D_2$.\label{fig:filtrace}}
+
+\section{Závěr}
+\begin{itemize}
+\item Pro scalogram EEG je nejvhodnější komplexní Morletova vlnka. Reálné vlnky dávají fázové pruhy. Oproti STFT má CWT na nízkých frekvencích jemnější frekvenční rozlišení a na vysokých jemnější časové.
+\item DWT do 8 úrovní oddělí dechový artefakt ($A_8$, $<0{,}49$\,Hz) a síťové/vysokofrekvenční rušení ($D_1$, $D_2$, $>31$\,Hz). Jejich vynecháním v inverzní DWT se odstraní drift izolinie a šum a tvar EKG zůstane zachován.
+\end{itemize}
+\end{document}
